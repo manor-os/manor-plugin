@@ -81,6 +81,7 @@ working when revoked, when it expires, or when you sign out everywhere.
 
 For a deploy job, limit the key to one Workspace (**Reaches** when you create
 it). `ci/manor_deploy.py` (standard-library Python) and `ci/manor-deploy.workflow.yml`
+([in the manor-os repository](https://github.com/manor-os/manor-os/tree/main/plugins/manor/ci))
 (GitHub Actions: pull requests check, pushes to main deploy) run
 `deploy_workspace` with such a key from CI. Such a key reaches only that Workspace's own pages and actions (its
 database, service releases, rehearsals, Workflows, Knowledge), never the

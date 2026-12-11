@@ -944,7 +944,9 @@ def sign_up(request):
   `get_workspace_repository`; go back with `rollback_workspace_repository`.
   A server and a Blueprint in the same commit deploy in that order, and the
   Blueprint then carries the server just built.
-- Or, to run the deploy in the repository's own CI, copy the plugin's `ci/manor_deploy.py` next to the
+- Or, to run the deploy in the repository's own CI, copy `ci/manor_deploy.py` from
+  https://github.com/manor-os/manor-os/tree/main/plugins/manor/ci (the plugin's own
+  `ci/` folder when it was installed from that repository) next to the
   Blueprint file in the user's repository (`manor/` by default) and
   `ci/manor-deploy.workflow.yml` to `.github/workflows/`; adjust the paths if the file
   lives elsewhere. The user sets the `MANOR_URL` and `MANOR_WORKSPACE_ID`
