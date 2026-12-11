@@ -10,6 +10,8 @@
   },
   "homepage": "https://github.com/manor-os/manor-os/tree/main/plugins/manor",
   "privacyPolicyUrl": "https://manorai.xyz/privacy",
+  "supportUrl": "https://manorai.xyz/contact",
+  "termsOfServiceUrl": "https://manorai.xyz/user_agreement",
   "repository": "https://github.com/manor-os/manor-os",
   "license": "Manor Sustainable Use License 1.0",
   "keywords": [
