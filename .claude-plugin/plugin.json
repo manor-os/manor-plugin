@@ -1,7 +1,7 @@
 {
   "name": "manor",
   "displayName": "Manor",
-  "version": "0.66.3",
+  "version": "0.66.4",
   "icon": "./.claude-plugin/icon.png",
   "description": "Build, test and deliver Manor Workspaces. For AI tasks, Manor sends your request to the configured provider, such as OpenAI, Anthropic or Google. Its model writes the result.",
   "author": {
