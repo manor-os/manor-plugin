@@ -355,28 +355,9 @@ through the `manor` MCP tools.
      `platform` faults only Manor can fix (tinted cards, unreadable text, a
      part past the page's edge), and `limits` when it could not be drawn. It proves reads work, not that clicking
      works, so still run one real start of the page's main entry.
-     When no block can show what the customer needs in one area (a seat map
-     to tap, a quote that adds up as they pick), ask them first, then stage a
-     code block in that data view with `stage_workspace_app_view_update`:
-     `{"type": "module", "source": ..., "code": {...}, "actions": [...]}`, the
-     Dashboard module contract (`window.renderDashboardModule(data, context)`,
-     `--module-*` theme tokens only, no network or storage, and a pressed link
-     opens nothing) reading only the
-     page's declared sources through `data_requests`. It changes data only
-     with `context.actions.run(name, values)`, where `name` is an action the
-     block lists (`{"name", "action": "workflow:<slug>", "label", "inputs"}`;
-     the code never writes the entry itself, whose id differs per Workspace), which
-     Manor confirms with the person, runs with its approvals and then redraws
-     the block; the entry's required inputs must be among the action's
-     `inputs`. `test_workspace_app_view` presses every control a code block
-     draws, by touch at 375px and by mouse at 1280px, and fails one that does
-     nothing (a choice already made says so with `aria-pressed`,
-     `aria-selected` or `aria-current`), and one wider than its place on the page
-     (about 265px on a phone). `run()` resolves as soon as the run
-     ends, and the block is then drawn again with fresh rows. The App designer keeps code blocks as they are and does not
-     write them, and a package from another team installs without them. Designing requires Workspace management access; a
-     collaborator can design only inside their live-granted Workspace, and
-     still reviews and applies the resulting draft.
+     For custom controls, confirm the design with the user before staging
+     changes. Use `test_workspace_app_view` to verify each control on desktop
+     and mobile. Respect the Workspace's permissions and approval rules.
      The page shows tracked numbers only when its `sections`
      include a `metrics` block; its `items` (`stat:<key>`, `goal:<key>`) pick
      which ones and in what order. An `outputs` section scoped to one Flow
@@ -638,8 +619,7 @@ calendar), `results` (published records) and `reference` (the period summary
 the calendar header reads); hide the calendar `progress` block, which the
 calendar draws.
 
-The Flows behind such a calendar follow one pattern (built-in Blueprints build
-them with `packages/core/blueprints/content_calendar.py`):
+The Flows behind such a calendar follow one pattern:
 
 - The planning Flow lists the period's items, then claims the period project
   by a stable key (planning it again updates it) and runs a child Flow per item
@@ -912,197 +892,14 @@ Workspace installed from it starts with the same empty tables.
 
 ### Its own service
 
-When the logic is more than a Flow can say (rules across tables, a sign-up that
-must check capacity under concurrent requests, a price calculation), give the
-Workspace its own service on top of its database. `release_workspace_service`
-takes `handlers.py` plus the declared endpoints:
+For logic that needs transactions across tables, use a Workspace service.
+Before calling `release_workspace_service`, review its access to data and
+external services with the user. Define scenarios for the rehearsal on a
+copy of the data. If it fails, report the failing step and stop.
+For a separate server, use `build_workspace_server` and check
+`get_workspace_server_build`. Confirm the target and permissions before
+`release_workspace_server`. Never include secrets in a Blueprint.
 
-```python
-from manor_service import HTTPError, app
-
-
-@app.endpoint("sign_up", "POST", "/courses/{title}/signups", effect="write")
-def sign_up(request):
-    with app.tx() as cur:
-        def enrol():
-            cur.execute("SELECT id, seats FROM courses WHERE title = %s FOR UPDATE", (request.params["title"],))
-            ...
-            return 201, {"signup_id": new_id}
-        return app.once(cur, request.headers.get("idempotency-key") or request.json["email"], enrol)
-```
-
-- Declare every endpoint with an honest `effect`: `read` changes nothing,
-  `write` changes this Workspace's own data, `external` acts outside Manor. The
-  AI staff call each through a different tool and approvals follow it; the
-  service refuses to start if the code registers anything not declared.
-- Lock what a decision depends on (`FOR UPDATE`) and wrap anything that must
-  not happen twice in `app.once`.
-- A service has no network of its own: it reaches its database and, over
-  HTTP(S), only the domains listed in `outbound` (for example
-  `["api.stripe.com", "*.feishu.cn"]`). Use any normal HTTP client; the proxy
-  is already set. A call to anything else answers 403 and shows in
-  `read_workspace_service_log`. Packages in `requirements` install as usual.
-- Every release and every structure change, including those a Blueprint
-  update brings (`apply_workspace_upgrade` answers `rehearsal_failed` with the
-  steps and applies nothing), is rehearsed on a copy of the Workspace's data first: the release's `scenarios` (each an endpoint call
-  with `expect_status` and optional `expect_body`) run in order, then recent
-  real read requests are replayed. Only a passing rehearsal reaches the
-  Workspace; `rehearsal_failed` lists the steps and changes nothing. Write
-  scenarios for what must stay true, including the writes: they run on the
-  copy, never on the Workspace.
-- Installing a Blueprint that carries a service (`install_blueprint`, either
-  mode, and accepting a client delivery) rehearses it first on an empty
-  database with the Blueprint's structure: the service must start, and the
-  `scenarios` marked `"on_install": true` run (leave it off for checks that
-  need existing rows; those run only on a copy of a Workspace's data). A
-  failure installs nothing and answers `rehearsal_failed` with the steps.
-- When the solution is an existing application (any language, its own web
-  server) rather than endpoints on Manor's skeleton, build it as the
-  Workspace's independent server: `build_workspace_server` with
-  `{"kind": "github", "repo": "owner/name", "ref": "main"}` (a public
-  repository needs no GitHub connection; a private one is read with the
-  user's) or `{"kind": "project", "project_id": ...}`. Add `"path"` to build
-  one folder of the repository.
-  Check that the repository has a Dockerfile, a Node app with a start script,
-  or a Python app with a Procfile web entry. The process must listen on `PORT`.
-  Poll `get_workspace_server_build`; a failure names the step and what the
-  build was refused (only registries and package hosts are reachable).
-  Then `release_workspace_server` with the build, its `port`, a
-  `health_path`, a `migrate_command` if it has one, the `outbound` domains it
-  calls and `scenarios` for what must stay true. It is rehearsed on a copy of
-  the data first and takes over only if every step passes. Put API keys in
-  `set_workspace_server_env` before releasing; check it with
-  `try_workspace_server` and `read_workspace_server_log`; go back with
-  `switch_workspace_server`.
-  Give it an address with `set_workspace_server_entry`: members-only by
-  default (visitors sign in with Manor; the server reads who they are from
-  `X-Manor-User-Id` / `X-Manor-User-Email`, which visitors cannot send
-  themselves), `access: "public"` only when the user asks. A custom domain
-  needs a CNAME to the sites domain, then `check_workspace_server_domain`.
-  Paths under `/__manor/` are Manor's; WebSockets are not passed yet.
-  To show the server's page inside the Workspace's App (a tool people use
-  there, such as a recording desk), release it with `embed`, e.g.
-  `{"path": "/", "permissions": ["camera", "microphone"], "title": "Recording
-  desk", "description": "Read the script while you record", "icon":
-  "microphone"}`, listing only the browser features the page uses (camera,
-  microphone, fullscreen, screen-wake-lock); title, description and icon are
-  how it reads as a tool. The App design then places it like any other data:
-  a `web_page` data source (`"page": "server"`, `"server:/<path>"`,
-  `"site:<folder>"`, or a set: `"site:<folder>/*"` or `"*"` for every page the
-  Workspace has, new ones included) read by a `web_page` block in a
-  workspace-context data view, `height: "screen"` for the App's height and
-  `view: "picker"` for a toolbox (a card per tool, the one clicked opens in
-  place). Several blocks sit as the view's `display.layout` says (tabs, grid
-  or stack); the App designer's `app_read_context.web_pages` lists the pages
-  there are. Only the Manor app
-  may then frame a page, on its platform address; members-only addresses
-  sign the viewer in by themselves, and a phone opens the page in the
-  browser. A members-only website published from the Workspace's folder
-  (plain HTML pages for the team, such as a handbook) is shown the same way,
-  with `site:<folder>`. Such a website needs no server: its folder
-  is published members-only in Manor (the in-product agent's `publish_site`
-  with `access: "members"`, or the website's settings; there is no MCP tool
-  for publishing websites), and a `manor-site.json` with the same `embed` at
-  its root is needed only when its pages use the camera or another listed
-  feature.
-  To deploy in one step, give `build_workspace_server` the release settings
-  as `release`: it releases the build as soon as it succeeds (rehearsal
-  first) and the build's `release_plan.outcome` says the version or why
-  not. A key the server needs from the company that runs it (Stripe, an
-  SMS provider) comes from a connected account, never a typed value: give
-  `release_workspace_server` `env_from`, e.g. `{"STRIPE_KEY": {"integration":
-  "stripe", "field": "api_key"}}`, and it is read from the company's
-  connection at each start. An exported Blueprint carries the server in use
-  (its image, settings and environment *names*, never values or data) and
-  lists those accounts as connections the installer makes. Each company that
-  installs it gets its own server, database and address; a live install puts
-  the server live by itself (rehearsed first), or once its missing account is
-  connected, and says so in the Workspace chat. Its migration, accounts and
-  variable names stay as the author set them. A Workspace updated from it
-  gets the new server as a build ready to release: `release_workspace_server`
-  with that build (its settings come along).
-  To run the server yourself for everyone instead, export with
-  `export_options.server_mode: "author_hosted"`: installs get no server or
-  database, only their own address, whose requests reach this Workspace's
-  server with `X-Manor-Company` and `X-Manor-Workspace` (the installing
-  company and Workspace). Keep each company's data apart by them. This
-  Workspace pays for the running time, its keys come from its own accounts,
-  and a release here reaches every install at once.
-  For AI calls the server needs no key of its own: its model channel sets
-  `OPENAI_BASE_URL` / `ANTHROPIC_BASE_URL` (placeholder keys), so the
-  standard OpenAI and Anthropic SDKs reach the company's models, billed to
-  the Workspace within its budget. Only when the user wants a provider
-  directly: set that provider's key with `set_workspace_server_env` and
-  declare its domain in `outbound`.
-  Connect the server and the AI staff both ways, so the product is operated
-  and not only hosted. For the staff to work in it, declare `endpoints` in
-  its release settings (`manor-server.json` in a repository): name, method,
-  path, effect and a one-line summary, exactly as a Workspace service
-  declares them. The staff use the same `workspace_service_read` / `_write` /
-  `_external` tools and the same approvals follow the effect, so declare it
-  honestly: `external` for anything that sends, charges or posts. Their calls
-  carry `X-Manor-Caller: agent`, the person they act for in
-  `X-Manor-User-Id` / `X-Manor-User-Email` when there is one (a scheduled
-  run may have none), and an `Idempotency-Key` on changes; treat a repeated
-  key as done already. For the server to use its Workspace, declare
-  `workspace`, asking for no more than it needs: `{"files": "read"}` (or
-  `"write"` to add files too) and `"flows"`, the names of the Flows it may
-  start. Its code then calls `MANOR_WORKSPACE_URL` with no key: `GET /files`,
-  `GET /files/{id}/content`, `POST /files` (`name`, optional `folder`, and
-  `text` or `base64`; it replaces only files the server saved itself), `GET
-  /flows`, `POST /flows/runs` (`flow`, `inputs`) and `GET /flows/runs/{id}`.
-  Private, confidential and restricted files are never given. The variable is
-  not set on a deployment without that channel, so check for it. A rehearsal
-  answers saves and starts with `"rehearsal": true` and does neither. Both
-  declarations belong to the code: a build with settings that leave one out
-  no longer has it.
-- A release starts beside the running one and takes over only when healthy;
-  on failure the error's `log` says why. Check it with `call_workspace_service`
-  and `read_workspace_service_log`; go back with `switch_workspace_service`.
-- The service sleeps when idle and wakes on the next call, so keep nothing in
-  memory or on disk between requests.
-- An exported Blueprint carries the release in use (code and endpoints, never
-  data or logs). A Workspace installed from it gets the service asleep, on its
-  own empty database; a Blueprint upgrade records the new release and the
-  next call runs it, and undoing the upgrade brings the earlier release back.
-- A deploy job (CI) signs in with an access key limited to the one Workspace
-  it deploys (**Settings → Security**, Reaches). That key can release the
-  service, apply structure changes and read rehearsals there, but nothing
-  outside it; `whoami` shows its `workspace_id`.
-- From a repository, deploy the Workspace's Blueprint file in one call:
-  `create_upload` the file, then `deploy_workspace` (first time with
-  `adopt: true`). It publishes the next release and updates the Workspace with
-  the default choices; a structure change or new service release is rehearsed
-  first, and a refusal names the stage and reason. On a pull request, run it
-  with `check_only: true`: nothing is published or changed. To try just a
-  structure change or a release on a copy, use `rehearse_workspace_change`.
-- To deploy on every push from a GitHub repository (a private one is read
-  with the linking person's GitHub connection), link it:
-  `inspect_workspace_repository` with its address shows what the newest
-  commit holds (the Blueprint as a `manor.json` source tree, `blueprint.json`
-  or `.manor`; a Dockerfile or plain Node/Python app for the server; release
-  settings in `manor-server.json`; without `workspace_id` it answers before
-  any Workspace exists, and `create_workspace_from_repository` then makes the
-  Workspace, links it and deploys in one call), then `link_workspace_repository` deploys
-  it and adds the push webhook on GitHub with the linking person's GitHub
-  connection (`repository.hook.managed`): each push to the branch then deploys
-  as GitHub signals it, with no key or workflow file in the repository. If
-  `repository.hook.problem` is set (no GitHub connection, or one that does
-  not administer the repository), fix that and call
-  `set_workspace_repository_auto` with `auto: true`, or have the owner add
-  `repository.hook`'s url and secret under GitHub Settings → Webhooks
-  (application/json, push events). Read each deploy's steps with
-  `get_workspace_repository`; go back with `rollback_workspace_repository`.
-  A stopped deploy's `problem` says whose move it is: a problem in the
-  commit is fixed by pushing a fix (there is no retry); one for a person
-  names it (reconnect GitHub, add credits, or apply an update that asks for
-  new settings with `apply_workspace_upgrade`, after which the deploy ends
-  deployed); Manor's own failures are run again by themselves.
-  A server and a Blueprint in the same commit deploy in that order, and the
-  Blueprint then carries the server just built.
-- For deployments managed by the repository's own CI, refer to Manor's
-  deployment guide. Keep credentials in the CI secret store and restrict
-  access to the selected Workspace. Separate pull request checks from releases.
 
 ## When something fails
 
