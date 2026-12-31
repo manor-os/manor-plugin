@@ -10,6 +10,15 @@ adds Workspace skills:
 | `blueprint-as-code` | Keep the Workspace's Blueprint in git: export, validate, prove a round trip with a simulated install, diff, release. |
 | `deliver-workspace` | Promote a simulation Workspace to live or deliver a trial copy to a client. |
 
+## Who generates AI results
+
+When you ask a Manor agent or workflow to run an AI task, Manor sends your
+request and relevant Workspace content to the model provider configured for
+that task. For example, OpenAI runs GPT, Anthropic runs Claude and Google runs
+Gemini. The provider's model writes the answer or draft, including any rewrite
+or translation. Manor returns that result to your coding agent. Check the
+model and provider in Manor before sending sensitive content.
+
 
 The plugin connects to Manor over OAuth. It requests Workspace access
 (`mcp`) by default. Check the account and permissions before authorizing.
