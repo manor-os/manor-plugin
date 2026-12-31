@@ -50,7 +50,10 @@ Workspace, `link_workspace_repository` with the repository's address
 (or a branch or folder address) deploys the newest commit and adds the push
 webhook on GitHub with the linking person's GitHub connection
 (`repository.hook.managed`); from then on each push to that branch deploys as
-soon as GitHub signals it. When `repository.hook.problem` is set instead
+soon as GitHub signals it. A Workspace installed from one of Manor's own
+Blueprints answers `switch_source_required`: ask the owner, then link with
+`switch_source: true`, and it updates from the repository instead, its chats,
+files and own edits kept. When `repository.hook.problem` is set instead
 (`github_not_connected`, `not_admin`, `address_not_public`; `repository_archived`
 means the repository is read-only on GitHub: link a live one), have the user
 connect a GitHub account that administers the repository and call
@@ -61,6 +64,16 @@ file goes in the repository. When the same folder also has a Dockerfile (or a pl
 Python app), each commit builds and releases the server first, and the
 Blueprint deployed with it carries that server. `get_workspace_repository`
 shows each deploy's steps and why one stopped.
+
+## Who can export
+
+On Manor Cloud, `export_blueprint` comes with the Enterprise plan: on any other
+plan it answers `plan_required`. A Workspace bought from its creator can't be
+exported on any plan (`purchased_workspace`), nor can a copy of it. Tell the
+user which one it is and stop; don't rebuild the file from what other tools
+return. Copying a Workspace inside the team (`install_blueprint` with
+`source_workspace_id`), `compare_blueprints`, client delivery and listing the
+user's own Workspace on the Marketplace work without it.
 
 ## Moving files
 
@@ -156,6 +169,16 @@ release, and merges through git like code:
    that upgrade, or your export would drop what the others merged. To go back
    to an earlier release, preview and apply it with `target_version`; clients
    who follow this Workspace keep their release until you apply one newer than it.
+
+## Check startup after deployment
+
+Use `get_workspace_setup_status` to check outstanding inputs and `setup_run`.
+`ready` means the inputs are sufficient, not that a startup job ran. If
+`startup_blocker` is `contract_unverified`, ask before calling
+`reconcile_workspace_startup`: it can verify a matching older Git deployment
+and start work that consumes credits. Check `state` and `dispatched_job_ids`.
+If verification still fails or the contract was modified, review the installed
+release, setup rules and jobs. Do not edit verification metadata or force a run.
 
 ## Rules
 

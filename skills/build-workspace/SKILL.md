@@ -176,7 +176,9 @@ through the `manor` MCP tools.
      no tool for that chat, and a document id in the message reaches the chat
      as a link to that document. Steps read a run input
      or variable as `{{topic}}` and an earlier step's result as
-     `{{step_id}}` / `{{step_id.field}}`. Project, tool and HTTP steps never
+     `{{step_id}}` / `{{step_id.field}}`; they share one namespace, so a run
+     input or variable named like a step (input `start` beside the trigger
+     `start`) is refused. Project, tool and HTTP steps never
      save or send `{{...}}` text: a value the run does not have becomes null,
      and a field read from text fails the step. An agent step's result is its
      text, unless a later step reads its fields: `{{edit.deliverable_document_id}}`
@@ -267,6 +269,19 @@ through the `manor` MCP tools.
      (`{"at_least": n}` for completion, `{"at_most": n}` for revisions and
      cost). The Blueprint carries these Stats and their limits; readers say
      whether each is `kept`, `broken` or still `unknown`.
+   - How it runs on its own: `get_workspace_autonomy` scores a Workspace that
+     runs on its own from its real operation: an autonomy score and a
+     people-feedback score side by side, nine measures (work it started
+     itself, picking up after finished work, quiet stretches, waiting on
+     people, questions asked again, messages pushing for progress, real
+     approved actions, unasked messages per day, work at once), the answers
+     to its quick one-tap questions and the trend. Check it after the
+     Workspace has run on its own for a few days and again after each
+     release: compare `trend` (current against the previous window, plus the
+     daily `history`), look at the weak measures first, and read `unknown` as
+     "not enough data yet", never as good. The planning policy key
+     `feedback_questions` (`stage_workspace_strategist_update`) turns the
+     quick questions on or off and sets their cadence.
    - Schedules: `upsert_scheduled_job` with the Workspace's `workspace_id`,
      a schedule (`schedule_kind` `cron` + `cron_expr` + `timezone`, `every` +
      `every_seconds`, or `at` + `run_at`) and what it runs
@@ -301,10 +316,22 @@ through the `manor` MCP tools.
      user and commit it with `apply_workspace_change`, or call again with
      `feedback` and its `draft_id`. Use `stage_workspace_app_view_update` only
      for a small named change (a title, a label, one target, an entry's
-     `icons` glyph). The page opens on a brand cover in its `theme.accent`; a
+     `icons` glyph). When the user names one card, pass `only` with its
+     address (`block:<view>.<block>`, `section:<id>`, `cover`): the rest of
+     the page stays as it is and `put_back` names what was left out. A payload
+     of only `back_to`, an applied page draft's `draft_id`, takes that change
+     back. The page opens on a brand cover in its `theme.accent`; a
      new Workspace with no picture of its own gets a cover made for it after
      it is created (one image on the account's image model), so do not set
-     `cover_image_url` to a picture found elsewhere. Before committing a page you staged yourself, call
+     `cover_image_url` to a picture found elsewhere. If the user wants a
+     different cover, `generate_workspace_cover` makes wide pictures to choose
+     from (billed per picture) and `set_workspace_cover` with its `url` keeps
+     one (or `clear=true` removes it). The Workspace's own icon
+     (on the Workspaces grid and sidebar) is picked for it the same way, as a
+     glyph; if the user wants a different one, `set_workspace_icon` takes a
+     glyph `name`, or `generate_workspace_icon` makes pictures to choose from
+     (billed per picture) and `set_workspace_icon` with its `url` keeps one.
+     Before committing a page you staged yourself, call
      `test_workspace_app_view` with its `draft_id`: it reads every view as you
      and says which one failed, why and how to fix it, including a view whose
      cards would show people an unfilled `{{...}}` template, a bare id, an
@@ -327,7 +354,27 @@ through the `manor` MCP tools.
      that are cut off or squeezed (sent back to the designer first),
      `platform` faults only Manor can fix (tinted cards, unreadable text, a
      part past the page's edge), and `limits` when it could not be drawn. It proves reads work, not that clicking
-     works, so still run one real start of the page's main entry. Designing requires Workspace management access; a
+     works, so still run one real start of the page's main entry.
+     When no block can show what the customer needs in one area (a seat map
+     to tap, a quote that adds up as they pick), ask them first, then stage a
+     code block in that data view with `stage_workspace_app_view_update`:
+     `{"type": "module", "source": ..., "code": {...}, "actions": [...]}`, the
+     Dashboard module contract (`window.renderDashboardModule(data, context)`,
+     `--module-*` theme tokens only, no network or storage, and a pressed link
+     opens nothing) reading only the
+     page's declared sources through `data_requests`. It changes data only
+     with `context.actions.run(name, values)`, where `name` is an action the
+     block lists (`{"name", "action": "workflow:<slug>", "label", "inputs"}`;
+     the code never writes the entry itself, whose id differs per Workspace), which
+     Manor confirms with the person, runs with its approvals and then redraws
+     the block; the entry's required inputs must be among the action's
+     `inputs`. `test_workspace_app_view` presses every control a code block
+     draws, by touch at 375px and by mouse at 1280px, and fails one that does
+     nothing (a choice already made says so with `aria-pressed`,
+     `aria-selected` or `aria-current`), and one wider than its place on the page
+     (about 265px on a phone). `run()` resolves as soon as the run
+     ends, and the block is then drawn again with fresh rows. The App designer keeps code blocks as they are and does not
+     write them, and a package from another team installs without them. Designing requires Workspace management access; a
      collaborator can design only inside their live-granted Workspace, and
      still reviews and applies the resulting draft.
      The page shows tracked numbers only when its `sections`
@@ -421,7 +468,9 @@ through the `manor` MCP tools.
    job does, side effects included); read the outcome in `get_scheduled_job`'s
    `recent_runs`. For work handed to agents, `list_tasks` (`attention: true`
    shows what waits on a person) and `get_task` give each task's result,
-   blockers, pending approvals and recent log entries. `list_attention` lists
+   blockers, pending approvals and recent log entries; `get_task_progress`
+   shows a running task's plan steps, what each agent in it is doing now and
+   the projects made so far. `list_attention` lists
    everything in the Workspace that may need a person now (waiting approvals
    and inputs, undecided proposals, accounts to reconnect, unfinished setup,
    paused automations, budget, goals off pace, blocked or overdue work, and
@@ -451,8 +500,10 @@ project context. It adds batch summaries to the collection and a responsive
 month/day presentation for the project. A `data_view` with a `workspace`
 context can carry one calendar of every dated project instead, when no period
 project holds them: its `progress` block reads a `workflow_projects` source,
-`rollup_block` is optional and there is no `context_block`. Neither kind ever
-creates, edits, reorders, or cancels the underlying project records. Keep schedule changes in the existing
+`rollup_block` is optional and there is no `context_block`. A period project's
+`span: week` calendar stands on the page with a picker for the other periods; a
+monthly one opens from a card per period (`opens: "calendar"|"cards"` to choose).
+Neither kind ever creates, edits, reorders, or cancels the underlying project records. Keep schedule changes in the existing
 Workflow and approval flow.
 
 The `date_field` holds an ISO time with an offset, or a plain `YYYY-MM-DD` for
@@ -513,9 +564,10 @@ stage, in the source's `stages` order: records moving through stages), and
 also `timeline` (`timeline: {date_field}`: in time order by day), `gantt`
 (`timeline: {date_field, end_field, depends_field}`: read-only bars),
 `places` (`places: {address_field, name_field, lat_field, lng_field}`: grouped
-by place, each with a maps link; no map is drawn) or `tree` (`tree:
+by place, each with a maps link; no map is drawn), `tree` (`tree:
 {children: [episodes, shots]}`, related sources under each record, opened a
-level at a time; workspace context). A `progress` block may set `group_by:
+level at a time; workspace context) or `compare` (2–6 records side by side, a
+row per field; two stand on a balance). A `progress` block may set `group_by:
 [{field, label} | {by: "stage", label}]`, `select: true` (tick rows),
 `export: true` (CSV) and `totals: [{field, agg: sum|avg|min|max}]` over its
 numeric fields (every record its filters keep); a number-like field may set
@@ -523,12 +575,48 @@ numeric fields (every record its filters keep); a number-like field may set
 hide a table's columns and save a filtered, sorted, grouped list as a tab of
 their own. One `chart` block draws a chart of a source's records or Stats:
 `chart: {kind: line|area|bar|stacked_bar|stacked_area|donut|funnel|leaderboard|
-heatmap|scatter, x: {field, bucket: day|week|month|weekday|hour} | {by:
+heatmap|scatter|candlestick|waterfall, x: {field, bucket: day|week|month|weekday|hour} | {by:
 "stage"}, value: {agg: count|sum|avg|min|max, field}, series, y, format:
 number|money|percent|duration, currency, unit, scale, labels, order, limit,
-target: {value | goal: <goal key>, label}}` (revenue by month against a Goal,
-a win-rate funnel, the best-selling dish, orders by weekday × hour);
-`display.layout: "grid"` makes a dashboard of them. A
+target: {value | goal: <goal key>, label}, picture (a leaderboard: the field with
+each one's photo), ohlc: {open, high, low, close} (a candlestick: a path each,
+`x` a date by day, week or month), steps: [{field, label, less: true}] (a
+waterfall over numbers the records keep; or `x` with `value` agg sum)}` (revenue
+by month against a Goal, a win-rate funnel, the best-selling dish, orders by
+weekday × hour). A `chart` or `number` over Stats nothing records yet keeps its
+place with `awaits: {connect: <service key>}` (or `{}`) and an `empty_message`;
+`display.layout: "grid"` makes a dashboard of them, each block as wide as its
+`size` (`small` four to a row, `medium` two, `wide` the row) and one or two
+cards dressed on their own with `look: {style: tinted|solid|deep, color}`;
+`theme` sets the whole page's accent, background, chart and number colours,
+number size, corners and spacing (a change keeps the options it does not
+name). `design` places, sizes and styles any one module by its address:
+`design: {"block:<view>.<block>": {width: 8, height: 360, order: 1, fill:
+"#0f2a5f", parts: {value: {size: 72, weight: 800}}, chart: {line_width: 4,
+smooth: true}}, "cover": {height: 220}}`; also `page`, `cards`, `notices`,
+`actions`, an entry's action key, `section:<id>` and `view:<key>`, with `phone`
+for its place on a phone. Send only what changes; `null` clears. An option
+of one card the page already has changes the same way:
+`components: {"<view>": {"blocks": {"<block>": {"limit": 5}}}}`. A card is
+drawn as the object its contents are like (a ranking as plates, prices as
+a split-flap board, a plan as paper tape on a planner), in its `fill` if any.
+`object: "plain"` on a card, or on `cards` for all of them, makes it an
+ordinary card; `ticket`, `receipt`, `name_card` or `shop_front` draws each row
+of a `records` card, or of a `progress` list, as one; `price_tags` hangs a
+`progress` list whose first field has format `gap` as tags. The page's
+`data_first: true` shows its data views above its entries. A `number` block
+shows one figure large: `number: {value: {field, agg: latest|count|sum|avg|min|
+max} | {stat: <key>}, date_field, days, format, currency, unit, change: {from:
+"previous", as: percent|amount, good: up|down|neutral|price} | {field, unit,
+good}, trend: true, target: {value} | {goal: <Goal key>} | {field}, note}` (`trend` draws the days before a latest value or one over `days`; `target` makes it a dial) over Stats, records or a Flow's `workflow_results`.
+A `callout` block shows the newest record's conclusion: `callout: {text,
+heading, tone: good|warning|bad|neutral|up|down | tone_field + tones, date_field,
+trend: {field, label}}` (`trend` prints that number's line beside the words).
+Field formats also include `change` (`good`, `unit` or `scale`), `range`
+(`min_field`, `max_field`, `mark_field`), `gap` (how far it still is from the
+number at `to_field`: `as: percent|amount`, `good: up|down`, `labels:
+{reached}`), `segments` (parts of a whole) and
+`days` (a mark per day, coloured by `tones`). A design returns `target`, every block the customer asked for with how it is made, and `target_gaps`: blocks that need a Flow to record data, a new component or a code block. Tell the customer each gap. A `needs_data` block is already staged on the same draft as `workflow_record.add` patches: applying it makes those Flows' Agent steps add the fields to their JSON result (and runs each once where it needs no inputs). A number, money or percent field is also kept as a Workspace Stat keyed by the field name, recorded by a step the change adds after the Agent step, so charts and metrics read it over `workspace_stats`; text, dates, pictures and links are read by a gallery over the Flow's `workflow_results` as `[output, field]`. To do the same by hand, stage `stage_workspace_workflow_record_add` with the Flow's `workflow_id`, the Agent step's `output` and the `fields`. `target_check` compares the page with the target block by block (`shows`, `after_run`, `empty`, `broken`, `missing`, `not_built`, plus `out_of_order`); after applying and once those Flows have run, `test_workspace_app_view` returns it for the saved page, read with real records only. Tell the customer every block that does not show. A
 `display.calendar` takes `span: "week"` to open on a week (a weekly schedule)
 instead of a month; people can switch between them. The
 calendar `progress` block may carry the same `item_action: {action,
@@ -589,6 +677,8 @@ not a component per part:
   (`related_projects`), the plan (`project_records` with
   `record_path: ["episodes"]` and no `record_schema`), and the children's
   results (`project_files` with `results_only: true`).
+- What is on today is a project source with `where: {field, days: [0, 0]}`
+  (first and last day from today), and this month `where: {field, month: 0}`.
 - `context: {kind: "project", source: <parents>, display: "cards"}` lists the
   parents as cards.
   Cards open a full-screen detail view. To let an owner stop unfinished work and
@@ -730,8 +820,21 @@ What its reviews plan from is the planning policy (`strategist`): `business_mode
 (what it sells to whom, the `primary_signal` that matters most, `anti_signals`
 that only look like progress), `priors` (situations to react to, such as a
 competitor's promotion or a supplier's price rise, and the limits a response
-keeps), `do_not_propose`, `proposal_shape`, `voice` and `playbook`. Without it a
-review knows only the Workspace's name and one line of context.
+keeps), `do_not_propose`, `proposal_shape` (`max_tasks_per_cycle`: how many Tasks
+one review may lay out, 0-20, default 10), `execution` (`max_reactions_per_day`:
+how many reviews the Workspace may run unasked in a day because one of its steps
+finished or failed, 0-288, leave it out for the default by proactivity;
+`max_parallel_tasks`: how many of its own Tasks may be under way at once, 1-100,
+default 10 or `max_tasks_per_cycle` when that is more, the rest start as running
+ones finish; `react_to_automations`: which automation runs bring a review,
+`failures` (default), `finished` or `off`), `voice` and `playbook`. Set the
+`execution` keys only when the customer asks to limit or raise them. Without the
+policy a review knows only the Workspace's name and one line of context.
+
+The Workspace reacts to what happens rather than waiting for its cadence: each
+of its steps finishing, failing or stopping to wait on a person, and a person's
+decision or answer, brings a short review that plans the next step beside the
+work still running.
 
 `playbook` is how Manor AI runs the Workspace for its people, the way someone
 hired for the work would. Write one for any Workspace that works toward
@@ -750,7 +853,8 @@ slug `strategist_system_prompt` and that `workspace_id` (`upsert_skill`). It
 applies to its own Workspace only, exports with it, and the policy's
 `system_prompt_override` still wins over it.
 
-`list_tracking` shows everything the Workspace keeps an eye on and how often. Set schedules
+`list_tracking` shows everything the Workspace keeps an eye on and how often. A schedule a person
+turned off is marked `turned_off_by_a_person`; Manor's own reviews never turn it back on. Set schedules
 to what the customer's work needs, not to what a connected account makes possible.
 
 Technical failures are Manor's own to recover, so do not design notices,
@@ -876,6 +980,31 @@ def sign_up(request):
   themselves), `access: "public"` only when the user asks. A custom domain
   needs a CNAME to the sites domain, then `check_workspace_server_domain`.
   Paths under `/__manor/` are Manor's; WebSockets are not passed yet.
+  To show the server's page inside the Workspace's App (a tool people use
+  there, such as a recording desk), release it with `embed`, e.g.
+  `{"path": "/", "permissions": ["camera", "microphone"], "title": "Recording
+  desk", "description": "Read the script while you record", "icon":
+  "microphone"}`, listing only the browser features the page uses (camera,
+  microphone, fullscreen, screen-wake-lock); title, description and icon are
+  how it reads as a tool. The App design then places it like any other data:
+  a `web_page` data source (`"page": "server"`, `"server:/<path>"`,
+  `"site:<folder>"`, or a set: `"site:<folder>/*"` or `"*"` for every page the
+  Workspace has, new ones included) read by a `web_page` block in a
+  workspace-context data view, `height: "screen"` for the App's height and
+  `view: "picker"` for a toolbox (a card per tool, the one clicked opens in
+  place). Several blocks sit as the view's `display.layout` says (tabs, grid
+  or stack); the App designer's `app_read_context.web_pages` lists the pages
+  there are. Only the Manor app
+  may then frame a page, on its platform address; members-only addresses
+  sign the viewer in by themselves, and a phone opens the page in the
+  browser. A members-only website published from the Workspace's folder
+  (plain HTML pages for the team, such as a handbook) is shown the same way,
+  with `site:<folder>`. Such a website needs no server: its folder
+  is published members-only in Manor (the in-product agent's `publish_site`
+  with `access: "members"`, or the website's settings; there is no MCP tool
+  for publishing websites), and a `manor-site.json` with the same `embed` at
+  its root is needed only when its pages use the camera or another listed
+  feature.
   To deploy in one step, give `build_workspace_server` the release settings
   as `release`: it releases the build as soon as it succeeds (rehearsal
   first) and the build's `release_plan.outcome` says the version or why
@@ -905,6 +1034,28 @@ def sign_up(request):
   the Workspace within its budget. Only when the user wants a provider
   directly: set that provider's key with `set_workspace_server_env` and
   declare its domain in `outbound`.
+  Connect the server and the AI staff both ways, so the product is operated
+  and not only hosted. For the staff to work in it, declare `endpoints` in
+  its release settings (`manor-server.json` in a repository): name, method,
+  path, effect and a one-line summary, exactly as a Workspace service
+  declares them. The staff use the same `workspace_service_read` / `_write` /
+  `_external` tools and the same approvals follow the effect, so declare it
+  honestly: `external` for anything that sends, charges or posts. Their calls
+  carry `X-Manor-Caller: agent`, the person they act for in
+  `X-Manor-User-Id` / `X-Manor-User-Email` when there is one (a scheduled
+  run may have none), and an `Idempotency-Key` on changes; treat a repeated
+  key as done already. For the server to use its Workspace, declare
+  `workspace`, asking for no more than it needs: `{"files": "read"}` (or
+  `"write"` to add files too) and `"flows"`, the names of the Flows it may
+  start. Its code then calls `MANOR_WORKSPACE_URL` with no key: `GET /files`,
+  `GET /files/{id}/content`, `POST /files` (`name`, optional `folder`, and
+  `text` or `base64`; it replaces only files the server saved itself), `GET
+  /flows`, `POST /flows/runs` (`flow`, `inputs`) and `GET /flows/runs/{id}`.
+  Private, confidential and restricted files are never given. The variable is
+  not set on a deployment without that channel, so check for it. A rehearsal
+  answers saves and starts with `"rehearsal": true` and does neither. Both
+  declarations belong to the code: a build with settings that leave one out
+  no longer has it.
 - A release starts beside the running one and takes over only when healthy;
   on failure the error's `log` says why. Check it with `call_workspace_service`
   and `read_workspace_service_log`; go back with `switch_workspace_service`.
@@ -942,6 +1093,11 @@ def sign_up(request):
   `repository.hook`'s url and secret under GitHub Settings → Webhooks
   (application/json, push events). Read each deploy's steps with
   `get_workspace_repository`; go back with `rollback_workspace_repository`.
+  A stopped deploy's `problem` says whose move it is: a problem in the
+  commit is fixed by pushing a fix (there is no retry); one for a person
+  names it (reconnect GitHub, add credits, or apply an update that asks for
+  new settings with `apply_workspace_upgrade`, after which the deploy ends
+  deployed); Manor's own failures are run again by themselves.
   A server and a Blueprint in the same commit deploy in that order, and the
   Blueprint then carries the server just built.
 - Or, to run the deploy in the repository's own CI, copy `ci/manor_deploy.py` from
@@ -994,7 +1150,11 @@ date-time field to its sibling timezone with
 field without restricting it, give its schema `examples` (the values), optional
 `x-example-labels` (short names) and optional `x-example-images` (one site path
 or https URL per example); the form shows them as picks and the box stays
-editable. Use `enum` only when no other value is valid; give it `x-enum-labels`,
+editable. In an input wait, `default`, `examples` (with their `x-example-*`
+lists) and `description` may name this run's values: `"examples":
+["{{plan.alternatives}}"]` offers each item of that list, at most three, and a
+help line can read `"We found {{plan.count}} directions."`; a binding with no
+value yet is left out, never shown as `{{...}}`. Use `enum` only when no other value is valid; give it `x-enum-labels`,
 optional `x-enum-descriptions` and `x-enum-images` (one picture per option) to
 have the options picked as pictures instead of from a list. To show what each
 pictured option makes, add `x-enum-previews` (same order, `null` for none):
@@ -1152,6 +1312,26 @@ record keys, never labels. The form reads the current records when it opens,
 a run rejects keys the source no longer offers, and Chat prefill maps named
 records to their keys. Do not add `enum`, and keep `record_select` on
 top-level run inputs.
+
+To let the person pick something their own connected account holds (a Page, a
+channel, a calendar), give the run input `"x-ui": {"control": "tool_select",
+"tool": "mcp__facebook__list_pages", "items": "pages", "value": "{name} · {id}",
+"label": "{name}", "other": {"label": "Not listed", "placeholder": "Page name",
+"hint": "...", "note": "..."}}` with a `{"type": "string"}` schema. The form asks every account
+of that provider the person can use; only read-only integration tools work.
+`items` is where the rows are in one answer, `value`/`label`/`description` are
+templates over a row. The form opens on the list; `other` adds a last option
+that takes a typed answer (`hint` explains it, `note` marks it on the review
+page), so the form works before anything is connected. A `visible_when` with `equals` on an input that
+picks several holds when the value is among the picks, and an input the form
+does not ask is never missing.
+
+A project card's `context.dismiss` can say what stops with it: `"stops": {"task":
+["task_id"], "run_inputs": {"restaurant": ["slug"]}, "sources": ["unposted"]}`
+cancels the Task its record names, the open runs started with that value, and
+its unfinished `related_projects` (a source of this context that excludes
+`cancelled`) with their Tasks. The page then asks before removing. Without
+`stops` only the run that last wrote the project is cancelled.
 
 - A tool error carries the API's own status and detail. 403 means the
   signed-in user lacks rights in that Workspace; 409 means it changed under you

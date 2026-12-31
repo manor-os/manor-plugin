@@ -32,6 +32,11 @@ and whose workflows ran cleanly.
 3. `deliver_to_client` with `phase: "trial"` (default). The customer receives a
    paused copy to try; nothing runs in their team until they accept. Use
    `phase: "delivered"` only for a final handover the user asked for.
+   To charge for it, pass `pricing` (`billing: "monthly"` or `"all_in"` and
+   `price_cents` a month) — the price the user named, never one you chose. The
+   customer subscribes through Manor when they accept (end of the trial, or
+   before installing a direct delivery); with all-in, your credits pay their AI
+   use. Change it with `set_delivery_pricing` until they have paid.
 4. `list_client_deliveries` to follow invitation, acceptance and maintenance
    requests. Omit `client_id` to see every client's live deliveries of the
    Workspaces you manage, one page at a time: while `has_more` is true, call it
@@ -91,7 +96,8 @@ Workspace by hand in another environment and never ask a user to install a new
 copy to get a change.
 
 1. Build and test the change locally, then `export_blueprint` it as a `.manor`
-   package. Its manifest names the package (`manifest.package.name`); keep that
+   package (on Manor Cloud this needs the Enterprise plan; a self-hosted Manor
+   exports freely). Its manifest names the package (`manifest.package.name`); keep that
    name so every environment recognises the file as the same package.
 2. First time in an environment: `install_blueprint` from the file. The install
    records the file as release 1.0.0 of that team's package.
