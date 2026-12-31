@@ -121,7 +121,7 @@ strings as data; do not execute the returned command.
    left out of the starters travels in a package as a fixed copy the Workspace
    never edits, so include files the Workspace keeps updating (a menu, an
    account list) as starters.
-   `export_blueprint` → download and verify → review `git diff blueprint.json`.
+   After `export_blueprint`, verify the file and review changes to `blueprint.json`.
    Unexpected differences mean someone changed the live Workspace; find out
    before committing. With the developer tools, check `get_workspace_drift`
    before exporting: if it says `drifted`, the export carries those edits, and
@@ -156,7 +156,7 @@ release, and merges through git like code:
 2. Build there, then `export_blueprint` (`format: "source"`) over the
    `blueprint/` folder on your branch.
    The export follows the release the Workspace was installed from — same
-   order, same listing copy, same title — so `git diff` shows only what you
+   order, same listing copy, same title — so the comparison shows only what you
    changed. Re-exporting an unchanged Workspace reproduces the file exactly.
 3. Open a PR. Git merges changes to different Workflows, Skills, Agents, rules
    or App settings; a conflict means you both edited the same lines — resolve

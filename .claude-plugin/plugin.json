@@ -1,7 +1,7 @@
 {
   "name": "manor",
   "displayName": "Manor",
-  "version": "0.66.0",
+  "version": "0.66.1",
   "icon": "./.claude-plugin/icon.png",
   "description": "Build, version, test and deliver Manor Workspaces for your customers from Claude Code.",
   "author": {

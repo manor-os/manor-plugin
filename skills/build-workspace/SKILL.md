@@ -963,8 +963,8 @@ def sign_up(request):
   repository needs no GitHub connection; a private one is read with the
   user's) or `{"kind": "project", "project_id": ...}`. Add `"path"` to build
   one folder of the repository.
-  The repository needs a Dockerfile, or is a Node app with `npm start` or a
-  Python app with a Procfile `web:` line; the process must listen on `PORT`.
+  Check that the repository has a Dockerfile, a Node app with a start script,
+  or a Python app with a Procfile web entry. The process must listen on `PORT`.
   Poll `get_workspace_server_build`; a failure names the step and what the
   build was refused (only registries and package hosts are reachable).
   Then `release_workspace_server` with the build, its `port`, a
@@ -1100,15 +1100,9 @@ def sign_up(request):
   deployed); Manor's own failures are run again by themselves.
   A server and a Blueprint in the same commit deploy in that order, and the
   Blueprint then carries the server just built.
-- Or, to run the deploy in the repository's own CI, copy `ci/manor_deploy.py` from
-  https://github.com/manor-os/manor-os/tree/main/plugins/manor/ci (the plugin's own
-  `ci/` folder when it was installed from that repository) next to the
-  Blueprint file in the user's repository (`manor/` by default) and
-  `ci/manor-deploy.workflow.yml` to `.github/workflows/`; adjust the paths if the file
-  lives elsewhere. The user sets the `MANOR_URL` and `MANOR_WORKSPACE_ID`
-  variables and the `MANOR_ACCESS_KEY` secret (a key limited to the Workspace)
-  in the repository's Actions settings; never put a key in a file. Pull
-  requests then run a check and pushes to main deploy.
+- For deployments managed by the repository's own CI, refer to Manor's
+  deployment guide. Keep credentials in the CI secret store and restrict
+  access to the selected Workspace. Separate pull request checks from releases.
 
 ## When something fails
 
@@ -1303,7 +1297,7 @@ To let the person pick records the Workspace already keeps in an installed
 Ledger (contacts, leads, customers, tracked creators), give the run input
 `"x-ui": {"control": "record_select", "record_source": {"ledger":
 "relationship_ledger", "filter": {"contact_points.kind": "instagram",
-"status": {"$ne": "paused"}}, "label_field": "display_name",
+"status": "active"}, "label_field": "display_name",
 "secondary_field": "stage"}}`. A `{"type": "string"}` schema picks one record;
 a `type: "json"` input with `{"type": "array", "items": {"type": "string"}}`
 picks several. `filter` uses the `query_ledger` filter language;
